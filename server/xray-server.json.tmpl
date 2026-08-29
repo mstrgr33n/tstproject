@@ -1,9 +1,9 @@
 {
   "//": "Шаблон конфигурации xray-server. Плейсхолдеры __X__ заполняет install-server.sh. Не редактируйте вручную — используйте manage-users.sh / rotate-sni.sh.",
   "log": {
+    "//": "логи — в stderr -> journald (смотреть: journalctl -u xray). Файловый лог не используется: нет проблем с правами и ротацией",
     "loglevel": "warning",
-    "access": "none",
-    "error": "/var/log/xray/error.log"
+    "access": "none"
   },
   "inbounds": [
     {

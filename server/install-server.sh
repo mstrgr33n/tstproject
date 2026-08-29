@@ -152,8 +152,10 @@ good "short_id=$SHORT_ID  path=$XHTTP_PATH"
 
 # ---------------------------- 5. конфиг --------------------------------------
 step "Рендер конфигурации"
-mkdir -p "$XRAY_CONF_DIR" /var/log/xray "$PROVISION_DIR"
-chmod 750 /var/log/xray
+mkdir -p "$XRAY_CONF_DIR" "$PROVISION_DIR"
+# логи идут в journald; вычищаем остатки файлового лога прошлых прогонов
+# (файл, созданный root при `xray run -test`, валит сервис под пользователем xray)
+rm -rf /var/log/xray
 SERVER_IP=$(curl -fsS --max-time 10 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 [[ -n "$SERVER_IP" ]] || die "не удалось определить публичный IP сервера"
 
@@ -200,7 +202,6 @@ NoNewPrivileges=true
 ProtectHome=true
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/var/log/xray
 ProtectKernelTunables=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
@@ -211,8 +212,6 @@ EOF
 chown -R root:xray "$XRAY_CONF_DIR"
 chmod 750 "$XRAY_CONF_DIR"
 chmod 640 "$CONF_FILE"
-chown xray:xray /var/log/xray
-chmod 750 /var/log/xray
 systemctl daemon-reload
 systemctl enable xray >/dev/null 2>&1
 systemctl restart xray

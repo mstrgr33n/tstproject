@@ -71,13 +71,30 @@ else
 fi
 
 # --- 2. TLS 1.3 + ALPN h2 ---------------------------------------------------
-HANDSHAKE=$(echo | openssl s_client -connect "${IP}:443" -servername "$TARGET" -tls1_3 -alpn h2 2>/dev/null || true)
-if echo "$HANDSHAKE" | grep -q 'Protocol *: TLSv1.3'; then
+# stderr openssl тоже попадает в вывод: тогда различаем реальные причины отказа
+# (старый openssl / connection refused / недоступность) вместо безликого FAIL
+HANDSHAKE=$(echo | timeout 15 openssl s_client -connect "${IP}:443" -servername "$TARGET" -tls1_3 -alpn h2 2>&1 || true)
+
+# форматы вывода differ между версиями openssl: "Protocol  : TLSv1.3",
+# "Protocol version: TLSv1.3" (brief), "New, TLSv1.3, Cipher is ..."
+tls13_ok() {
+  echo "$HANDSHAKE" | grep -qE 'Protocol( version)? *: *TLSv1\.3' \
+    || echo "$HANDSHAKE" | grep -q 'New, TLSv1.3'
+}
+
+if echo "$HANDSHAKE" | grep -q 'unknown option'; then
+  fail "openssl на ЭТОМ сервере слишком стар (нет опции -tls1_3; версия: $(openssl version 2>/dev/null || echo '?')) — обновите openssl/ОС"
+elif echo "$HANDSHAKE" | grep -qE 'Connection refused|errno=111|Connection reset'; then
+  fail "цель отказывает/сбрасывает соединение с этого сервера — выберите другую (camouflage-check.sh --list)"
+elif echo "$HANDSHAKE" | grep -qE 'timeout|timed out'; then
+  fail "таймаут соединения: цель недоступна с этого VPS (фильтр исходящего трафика?) — попробуйте другую цель"
+elif tls13_ok; then
   ok "TLS 1.3 поддерживается"
 else
-  fail "TLS 1.3 НЕ поддерживается (REALITY требует)"
+  fail "handshake не удался или TLS 1.3 не согласован. Полный вывод для диагностики:"
+  echo "$HANDSHAKE" | grep -vE '^\s*$' | head -8 | sed 's/^/      /'
 fi
-if echo "$HANDSHAKE" | grep -q 'ALPN protocol *: h2'; then
+if echo "$HANDSHAKE" | grep -q 'ALPN protocol *: *h2'; then
   ok "ALPN h2 согласован"
 else
   fail "ALPN h2 НЕ согласован (XHTTP требует H2)"
@@ -103,8 +120,8 @@ esac
 
 # --- 5. Без SNI (опция) ------------------------------------------------------
 if [[ "$NOSNI" == 1 ]]; then
-  NO_SNI_HS=$(echo | openssl s_client -connect "${IP}:443" -tls1_3 -alpn h2 2>/dev/null || true)
-  if echo "$NO_SNI_HS" | grep -q 'Protocol *: TLSv1.3'; then
+  NO_SNI_HS=$(echo | timeout 15 openssl s_client -connect "${IP}:443" -tls1_3 -alpn h2 2>&1 || true)
+  if echo "$NO_SNI_HS" | grep -qE 'Protocol( version)? *: *TLSv1\.3|New, TLSv1.3'; then
     ok "цель отвечает БЕЗ SNI — режим noSNI доступен (обходит все проверки ClientHello)"
   else
     fail "цель не отвечает без SNI — режим noSNI недоступен"

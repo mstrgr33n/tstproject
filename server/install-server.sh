@@ -131,9 +131,12 @@ good "цель: $TARGET"
 step "Генерация ключей"
 UUID=$(uuidgen | tr 'A-Z' 'a-z')
 X25519_OUT=$("$XRAY_BIN" x25519)
-# формат вывода менялся между версиями: "Private key: X" / "PrivateKey: X"
-PRIVATE_KEY=$(echo "$X25519_OUT" | grep -iE 'private[ _]?key *:' | head -1 | awk -F': *' '{print $2}' | tr -d ' \r')
-PUBLIC_KEY=$(echo "$X25519_OUT"  | grep -iE 'public[ _]?key *:|password *:' | head -1 | awk -F': *' '{print $2}' | tr -d ' \r')
+# формат вывода менялся между версиями xray:
+#   старый:  "Private key: X"  /  "Public key: Y"
+#   26.x:    "PrivateKey: X"   /  "Password (PublicKey): Y"  (+Hash32 — игнорируем)
+# маска парсинга устойчива ко всем вариантам
+PRIVATE_KEY=$(echo "$X25519_OUT" | grep -iE '^[[:space:]]*private([[:space:]]*key)?[[:space:]]*:' | head -1 | sed -E 's/^[^:]*:[[:space:]]*//' | tr -d ' \r')
+PUBLIC_KEY=$(echo "$X25519_OUT"  | grep -iE '^[[:space:]]*(password([[:space:]]*\([^)]*\))?|public([[:space:]]*key)?)[[:space:]]*:' | head -1 | sed -E 's/^[^:]*:[[:space:]]*//' | tr -d ' \r')
 [[ -n "$PRIVATE_KEY" && -n "$PUBLIC_KEY" ]] || die "не удалось распарсить вывод 'xray x25519': $X25519_OUT"
 SHORT_ID=$(openssl rand -hex 8)
 XHTTP_PATH="/api/v2/stream-$(openssl rand -hex 3)"
@@ -154,8 +157,11 @@ chmod 750 /var/log/xray
 SERVER_IP=$(curl -fsS --max-time 10 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 [[ -n "$SERVER_IP" ]] || die "не удалось определить публичный IP сервера"
 
-# tr -d '\r' — защита от CRLF, если файлы принесли с Windows
-tr -d '\r' < "$SCRIPT_DIR/xray-server.json.tmpl" | sed \
+# tr -d '\r' — защита от CRLF, если файлы принесли с Windows.
+# Рендер атомарен: сначала во временный файл, затем mv — при сбое (нет шаблона,
+# права и т.п.) config.json не остаётся обнулённым
+CONF_TMP="${CONF_FILE}.tmp"
+if ! tr -d '\r' < "$SCRIPT_DIR/xray-server.json.tmpl" | sed \
     -e "s|__XHTTP_PORT__|${PORT_XHTTP}|g" \
     -e "s|__VISION_PORT__|${PORT_VISION}|g" \
     -e "s|__UUID__|${UUID}|g" \
@@ -166,7 +172,11 @@ tr -d '\r' < "$SCRIPT_DIR/xray-server.json.tmpl" | sed \
     -e "s|__SERVER_NAMES__|${SERVER_NAMES_JSON}|g" \
     -e "s|__PRIVATE_KEY__|${PRIVATE_KEY}|g" \
     -e "s|__SHORT_IDS__|${SHORT_IDS_JSON}|g" \
-    > "$CONF_FILE"
+    > "$CONF_TMP"; then
+  rm -f "$CONF_TMP"
+  die "рендер конфига не удался. Проверьте, что шаблон на месте: ls -l ${SCRIPT_DIR}/xray-server.json.tmpl (если файла нет — cd /opt/vpn && git checkout -- server/)"
+fi
+mv "$CONF_TMP" "$CONF_FILE"
 
 if "$XRAY_BIN" run -test -c "$CONF_FILE" >/dev/null 2>&1 || "$XRAY_BIN" -test -c "$CONF_FILE" >/dev/null 2>&1; then
   good "конфиг валиден"

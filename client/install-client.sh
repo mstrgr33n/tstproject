@@ -104,8 +104,8 @@ good "$($TUN2SOCKS_BIN -version 2>/dev/null | head -1 || echo 'tun2socks уст�
 
 # ---------------------------- конфиги ----------------------------------------
 step "Рендер конфигураций"
-# tr -d '\r' — защита от CRLF, если файлы принесли с Windows
-tr -d '\r' < "$SCRIPT_DIR/xray-client.json.tmpl" | sed \
+# tr -d '\r' — защита от CRLF, если файлы принесли с Windows; рендер атомарен
+if ! tr -d '\r' < "$SCRIPT_DIR/xray-client.json.tmpl" | sed \
     -e "s|__SERVER_IP__|${SERVER_IP}|g" \
     -e "s|__XHTTP_PORT__|${PORT_XHTTP}|g" \
     -e "s|__UUID__|${UUID}|g" \
@@ -115,7 +115,11 @@ tr -d '\r' < "$SCRIPT_DIR/xray-client.json.tmpl" | sed \
     -e "s|__PUBLIC_KEY__|${PUBLIC_KEY}|g" \
     -e "s|__SHORT_ID__|${SHORT_ID}|g" \
     -e "s|__XHTTP_PATH__|${XHTTP_PATH}|g" \
-    > "$CONF_DIR/xray.json"
+    > "$CONF_DIR/xray.json.tmp"; then
+  rm -f "$CONF_DIR/xray.json.tmp"
+  die "рендер конфига не удался — проверьте наличие ${SCRIPT_DIR}/xray-client.json.tmpl"
+fi
+mv "$CONF_DIR/xray.json.tmp" "$CONF_DIR/xray.json"
 
 tr -d '\r' < "$SCRIPT_DIR/tun2socks.conf" | sed -e "s|__SERVER_IP__|${SERVER_IP}|" > "$CONF_DIR/tun2socks.conf"
 

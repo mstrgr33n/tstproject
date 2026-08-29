@@ -1,0 +1,21 @@
+[Unit]
+Description=stealth-vpn: TUN transport (tun2socks) + policy routing
+After=network-online.target stealth-xray.service
+Wants=network-online.target
+Requires=stealth-xray.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/stealth-vpn/tun2socks.conf
+ExecStartPre=/usr/local/lib/stealth-vpn/routes.sh up
+ExecStart=/usr/local/bin/tun2socks -device ${TUN_DEVICE} -proxy ${PROXY_URL} -loglevel warning
+ExecStopPost=/usr/local/lib/stealth-vpn/routes.sh down
+Restart=on-failure
+RestartSec=5
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

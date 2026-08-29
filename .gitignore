@@ -1,0 +1,6 @@
+# секреты и локальные артефакты — никогда не коммитить
+provision.json
+**/provision.json
+*.bak
+*.log
+.zcode

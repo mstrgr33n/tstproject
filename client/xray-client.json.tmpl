@@ -1,0 +1,95 @@
+{
+  "//": "Шаблон клиента (заполняет install-client.sh из provision.json). Ключевое: uTLS __FINGERPRINT__ (chrome/safari запрещены — помечены DPI), XHTTP stream-one/H2, XMUX-ротация, RU-сплит на уровне xray (см. routing-rules.md).",
+  "log": {
+    "loglevel": "warning"
+  },
+  "dns": {
+    "//": "резолвер самого xray; запросы к 1.1.1.1 уходят по правилам маршрутизации -> через туннель (там, где нет цензуры DNS)",
+    "servers": ["1.1.1.1", "8.8.8.8"],
+    "queryStrategy": "UseIPv4"
+  },
+  "inbounds": [
+    {
+      "tag": "socks-in",
+      "listen": "127.0.0.1",
+      "port": 1080,
+      "protocol": "socks",
+      "settings": {
+        "udp": true,
+        "auth": "noauth"
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": ["http", "tls", "quic"]
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "//": "основной туннель: VLESS + XHTTP + REALITY; mark нужен, чтобы сокеты xray не заворачивались обратно в tun0 (правило fwmark в routes.sh)",
+      "tag": "proxy",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "__SERVER_IP__",
+            "port": __XHTTP_PORT__,
+            "users": [
+              {
+                "id": "__UUID__",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "path": "__XHTTP_PATH__",
+          "host": "__SNI__"
+        },
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "__REALITY_SERVER_NAME__",
+          "fingerprint": "__FINGERPRINT__",
+          "password": "__PUBLIC_KEY__",
+          "shortId": "__SHORT_ID__"
+        },
+        "sockopt": {
+          "mark": 51820
+        }
+      }
+    },
+    {
+      "//": "RU-трафик и LAN — напрямую с хоста (вне туннеля), с mark для обхода tun0",
+      "tag": "direct",
+      "protocol": "freedom",
+      "settings": {
+        "domainStrategy": "UseIP"
+      },
+      "streamSettings": {
+        "sockopt": {
+          "mark": 51820
+        }
+      }
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole",
+      "settings": {
+        "response": {"type": "http"}
+      }
+    }
+  ],
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {"//": "внутренний QUIC (udp/443) гасим: браузеры садятся на H2, весь внешний трафик — TCP", "type": "field", "network": "udp", "port": "443", "outboundTag": "block"},
+      {"type": "field", "ip": ["geoip:private"], "outboundTag": "direct"},
+      {"type": "field", "domain": ["geosite:category-ru"], "outboundTag": "direct"},
+      {"type": "field", "ip": ["geoip:ru"], "outboundTag": "direct"}
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+# Все текстовые файлы — только LF: проект исполняется на Linux,
+# CRLF ломает bash-скрипты и EnvironmentFile systemd.
+* text=auto eol=lf
+*.sh text eol=lf
+*.tmpl text eol=lf
+*.conf text eol=lf
+*.service text eol=lf
+*.json text eol=lf
+*.md text eol=lf

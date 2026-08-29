@@ -1,0 +1,93 @@
+{
+  "//": "Шаблон конфигурации xray-server. Плейсхолдеры __X__ заполняет install-server.sh. Не редактируйте вручную — используйте manage-users.sh / rotate-sni.sh.",
+  "log": {
+    "loglevel": "warning",
+    "access": "none",
+    "error": "/var/log/xray/error.log"
+  },
+  "inbounds": [
+    {
+      "//": "Основной транспорт: VLESS + XHTTP + REALITY. Одна H2-сессия, XMUX-ротация, header padding — см. docs/threat-model.md",
+      "tag": "xhttp-in",
+      "listen": "0.0.0.0",
+      "port": __XHTTP_PORT__,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {"id": "__UUID__", "email": "__EMAIL__"}
+        ],
+        "decryption": "__DECRYPTION__"
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "path": "__XHTTP_PATH__"
+        },
+        "security": "reality",
+        "realitySettings": {
+          "show": false,
+          "target": "__SNI__:443",
+          "xver": 0,
+          "serverNames": __SERVER_NAMES__,
+          "privateKey": "__PRIVATE_KEY__",
+          "shortIds": __SHORT_IDS__
+        }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": ["http", "tls", "quic"]
+      }
+    },
+    {
+      "//": "Резервный транспорт: VLESS + RAW TCP + XTLS-Vision + REALITY (flow блокирует внутренний QUIC — плюс для мобильных сетей)",
+      "tag": "vision-in",
+      "listen": "0.0.0.0",
+      "port": __VISION_PORT__,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {"id": "__UUID__", "email": "__EMAIL__", "flow": "xtls-rprx-vision"}
+        ],
+        "decryption": "__DECRYPTION__"
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+          "show": false,
+          "target": "__SNI__:443",
+          "xver": 0,
+          "serverNames": __SERVER_NAMES__,
+          "privateKey": "__PRIVATE_KEY__",
+          "shortIds": __SHORT_IDS__
+        }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": ["http", "tls", "quic"]
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "direct-out",
+      "protocol": "freedom",
+      "settings": {
+        "domainStrategy": "UseIPv4"
+      }
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole",
+      "settings": {
+        "response": {"type": "http"}
+      }
+    }
+  ],
+  "routing": {
+    "rules": [
+      {"type": "field", "ip": ["geoip:private"], "outboundTag": "block"},
+      {"type": "field", "protocol": ["bittorrent"], "outboundTag": "block"}
+    ]
+  }
+}

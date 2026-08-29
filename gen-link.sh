@@ -5,6 +5,7 @@
 #   ./gen-link.sh                          # профиль linux (fp=firefox)
 #   ./gen-link.sh --profile android        # для v2rayNG/Husi/HAPP (fp=okhttp)
 #   ./gen-link.sh --profile vision         # резервный транспорт VLESS+Vision
+#   ./gen-link.sh --profile podkop         # для OpenWrt/Podkop (LuCI, ядро sing-box)
 #   ./gen-link.sh --email laptop-work      # ссылка для конкретного пользователя (manage-users.sh)
 #   ./gen-link.sh --server 203.0.113.9     # подставить relay-адрес (docs/hosting.md)
 set -euo pipefail
@@ -23,7 +24,7 @@ while [[ $# -gt 0 ]]; do
     *) die "неизвестный аргумент: $1" ;;
   esac
 done
-case "$PROFILE" in linux|android|vision) ;; *) die "профиль: linux|android|vision" ;; esac
+case "$PROFILE" in linux|android|vision|podkop) ;; *) die "профиль: linux|android|vision|podkop" ;; esac
 
 # ищем provision.json (сервер после install-server.sh, клиент после install-client.sh
 # или копия рядом с репозиторием)
@@ -80,6 +81,12 @@ case "$PROFILE" in
   vision)
     LINK="vless://${UUID}@${SERVER_IP}:${PORT_VISION}?encryption=none&security=reality&sni=${SNI}&fp=firefox&pbk=${PBK}&sid=${SHORT_ID}&type=tcp&flow=xtls-rprx-vision&headerType=none#stealth-vision"
     NOTE="РЕЗЕРВНЫЙ транспорт (если XHTTP начали фильтровать): VLESS+Vision, порт ${PORT_VISION}." ;;
+  podkop)
+    # Podkop (OpenWrt, ядро sing-box) понимает tcp+vision+REALITY; XHTTP — нет.
+    # См. docs/openwrt-podkop.md
+    LINK="vless://${UUID}@${SERVER_IP}:${PORT_VISION}?encryption=none&security=reality&sni=${SNI}&fp=firefox&pbk=${PBK}&sid=${SHORT_ID}&type=tcp&flow=xtls-rprx-vision&headerType=none#podkop-openwrt"
+    NOTE="Для OpenWrt/Podkop: вставить в LuCI -> Podkop (поле ссылки). Включите обход российских
+  сегментов и DNS по инструкции docs/openwrt-podkop.md. Порт сервера: ${PORT_VISION}." ;;
 esac
 
 echo

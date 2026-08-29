@@ -77,6 +77,17 @@ cd client && sudo ./install-client.sh
 
 Ссылку импортировать в v2rayNG / Husi / HAPP. Инструкция: [docs/android.md](docs/android.md).
 
+### 4. OpenWrt-роутер (Podkop)
+
+Podkop (ядро sing-box) не понимает XHTTP — для него на том же сервере работает
+резервный Vision-инbound (порт 8443):
+
+```bash
+sudo ./gen-link.sh --profile podkop
+```
+
+Ссылку вставить в LuCI → Podkop. Детали и подводные камни: [docs/openwrt-podkop.md](docs/openwrt-podkop.md).
+
 ## Проверка
 
 ```bash
@@ -102,9 +113,9 @@ cd client && sudo ./install-client.sh
 ```
 server/    установка и управление сервером (xray, ключи, ротация)
 client/    установка клиента (xray + tun2socks, TUN, маршрутизация, DNS)
-docs/      threat-model, выбор хостинга, мобильные сети, Android
+docs/      threat-model, выбор хостинга, мобильные сети, Android, OpenWrt/Podkop
 test/      скрипты проверки сервера/клиента, LTE-чеклист
-gen-link.sh  генерация vless://-ссылок (linux / android / vision-резерв)
+gen-link.sh  генерация vless://-ссылок (linux / android / vision-резерв / podkop-роутер)
 ```
 
 ## Ограничения (честно)

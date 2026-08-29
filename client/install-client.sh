@@ -78,17 +78,21 @@ good "сервер=$SERVER_IP:$PORT_XHTTP  sni=$SNI  path=$XHTTP_PATH  noSNI=$NO
 
 # ---------------------------- xray -------------------------------------------
 step "Установка Xray-core (последний релиз)"
-if [[ ! -x "$XRAY_BIN" ]]; then
+XRAY_VER=""
+[[ -x "$XRAY_BIN" ]] && XRAY_VER=$("$XRAY_BIN" version 2>/dev/null | head -1 | awk '{print $2}' || true)
+# XHTTP-транспорт требует свежий xray; устаревший локальный бинарник — причина
+# ошибки "Unknown transport 'xhttp' detected", поэтому обновляем принудительно
+if [[ -z "$XRAY_VER" || "$(printf '%s\n' "26.3.27" "$XRAY_VER" | sort -V | head -1)" != "26.3.27" ]]; then
+  [[ -n "$XRAY_VER" ]] && info "найден устаревший xray $XRAY_VER — обновляю (XHTTP требует свежую версию)"
   command -v curl >/dev/null || apt-get install -y -qq curl >/dev/null 2>&1 || die "установите curl"
-  bash -c "$(curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install
-  # штатный юнит xray нам не нужен (у нас свой), выключаем чтобы не висел зря
+  bash -c "$(curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install || true
+  # штатный юнит xray не нужен (у нас свой stealth-xray), выключаем
   systemctl disable --now xray >/dev/null 2>&1 || true
-else
-  good "уже установлен: $($XRAY_BIN version | head -1 | awk '{print $2}')"
+  XRAY_VER=$("$XRAY_BIN" version 2>/dev/null | head -1 | awk '{print $2}' || true)
 fi
-XRAY_VER=$($XRAY_BIN version | head -1 | awk '{print $2}')
 [[ "$(printf '%s\n' "26.3.27" "$XRAY_VER" | sort -V | head -1)" == "26.3.27" ]] \
-  || skip "версия xray $XRAY_VER < 26.3.27 — старые клиенты дают не-браузерный TLS-фингерпринт; обновите: установите последнюю версию"
+  || die "xray на клиенте $XRAY_VER < 26.3.27: транспорт XHTTP не поддерживается. Обновите вручную: bash -c \"\$(curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh)\" @ install"
+good "xray $XRAY_VER"
 
 # ---------------------------- tun2socks --------------------------------------
 step "Установка tun2socks"

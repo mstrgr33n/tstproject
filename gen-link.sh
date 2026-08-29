@@ -25,13 +25,31 @@ while [[ $# -gt 0 ]]; do
 done
 case "$PROFILE" in linux|android|vision) ;; *) die "профиль: linux|android|vision" ;; esac
 
-# ищем provision.json
+# ищем provision.json (сервер после install-server.sh, клиент после install-client.sh
+# или копия рядом с репозиторием)
+SEARCH_PATHS=("./provision.json" "./server/provision.json" "./client/provision.json" \
+              "/etc/xray/provision.json" "/etc/stealth-vpn/provision.json")
 if [[ -z "$PROVISION" ]]; then
-  for c in "./provision.json" "./server/provision.json" "/etc/xray/provision.json" "/etc/stealth-vpn/provision.json"; do
-    [[ -f "$c" ]] && PROVISION="$c" && break
+  for c in "${SEARCH_PATHS[@]}"; do
+    if [[ -f "$c" ]]; then
+      if [[ -r "$c" ]]; then
+        PROVISION="$c"; break
+      fi
+      die "найден $c, но нет прав на чтение (файл принадлежит root) — запустите с sudo,
+  либо скопируйте под своим пользователем: sudo cat $c > ./provision.json"
+    fi
   done
 fi
-[[ -n "$PROVISION" ]] || die "provision.json не найден (положите рядом или --provision PATH)"
+[[ -n "$PROVISION" ]] || die "provision.json не найден.
+
+Он создаётся только на сервере установкой server/install-server.sh (путь там: /etc/xray/provision.json).
+Варианты:
+  1) запустите gen-link.sh НА СЕРВЕРЕ: sudo ./gen-link.sh --profile android
+  2) или скопируйте файл с сервера и повторите:
+       scp root@<IP_СЕРВЕРА>:/etc/xray/provision.json .
+       ./gen-link.sh --profile android
+  3) или укажите путь явно: --provision /путь/к/provision.json
+Искал в: ${SEARCH_PATHS[*]}"
 command -v jq >/dev/null || die "нужен jq"
 
 USER_JSON=$(jq -c --arg e "${EMAIL:-__first__}" \

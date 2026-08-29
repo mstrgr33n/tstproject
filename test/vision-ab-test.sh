@@ -48,7 +48,10 @@ done
 cat > /tmp/vtest.json <<EOF
 {
   "log": {"loglevel": "warning"},
-  "inbounds": [{"listen": "127.0.0.1", "port": 18080, "protocol": "socks", "settings": {"udp": false}}],
+  "inbounds": [
+    {"listen": "127.0.0.1", "port": 18080, "protocol": "socks", "settings": {"udp": false}},
+    {"listen": "127.0.0.1", "port": 18081, "protocol": "http", "settings": {}}
+  ],
   "outbounds": [{
     "protocol": "vless",
     "settings": {"vnext": [{"address": "${IP}", "port": ${PORT},
@@ -65,7 +68,10 @@ echo "Конфиг записан: /tmp/vtest.json (server=${IP}:${PORT} sni=${S
 if [[ $GEN_ONLY == 1 ]] || ! command -v xray >/dev/null 2>&1; then
   echo "Дальше на целевой машине (где есть xray):"
   echo "  xray run -c /tmp/vtest.json >/tmp/vtest.log 2>&1 &"
-  echo "  sleep 2; curl -s --socks5-hostname 127.0.0.1:18080 https://api.ipify.org; kill %1"
+  echo "  sleep 2"
+  echo "  curl -v -x http://127.0.0.1:18081 --max-time 15 https://api.ipify.org   # http-прокси: понимает любой curl"
+  echo "  curl -v --socks5-hostname 127.0.0.1:18080 --max-time 15 https://api.ipify.org  # вариант через socks"
+  echo "  kill %1"
   exit 0
 fi
 
@@ -73,7 +79,7 @@ echo "Локальный тест..."
 xray run -c /tmp/vtest.json >/tmp/vtest.log 2>&1 &
 XPID=$!
 sleep 2
-if OUT=$(curl -s --max-time 10 --socks5-hostname 127.0.0.1:18080 https://api.ipify.org); then
+if OUT=$(curl -s --max-time 10 -x http://127.0.0.1:18081 https://api.ipify.org); then
   echo "УСПЕХ: внешний IP через туннель = ${OUT} (= ${IP}? тогда Vision-инbound исправен)"
 else
   echo "ПРОВАЛ: туннель не поднялся; последние строки лога:"

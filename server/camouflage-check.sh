@@ -102,12 +102,27 @@ fi
 ISSUER=$(echo "$HANDSHAKE" | grep -m1 'i:' | sed 's/^ *i://')
 [[ -n "$ISSUER" ]] && ok "сертификат:$(echo "$ISSUER" | cut -c1-70)"
 
-# --- 3. HTTP доступность -----------------------------------------------------
-CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://${TARGET}/" || echo 000)
-if [[ "$CODE" =~ ^[1-4] ]]; then
-  ok "HTTP отвечает: $CODE"
+# --- 3. HTTP доступность (информационная: REALITY нужен только TLS-handshake) --
+# -4 + UA браузера: без них curl на части VPS даёт ложные сбои (битый IPv6,
+# CDN режет дефолтный UA curl). Реальная ошибка curl показывается, а сам
+# неуспех HTTP-проверки НЕ бракует цель: требования REALITY — TLS 1.3 + h2 выше.
+CURL_ERR_FILE=$(mktemp)
+HTTP_CODE=$(curl -4 -s -o /dev/null -w '%{http_code}' --max-time 10 \
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36" \
+            "https://${TARGET}/" 2>"$CURL_ERR_FILE" || true)
+ERRLINE=$(head -n1 "$CURL_ERR_FILE"); rm -f "$CURL_ERR_FILE"
+[[ "$HTTP_CODE" =~ ^[0-9]{3}$ ]] || HTTP_CODE="000"
+if [[ "$HTTP_CODE" =~ ^[1-4] ]]; then
+  ok "HTTP отвечает: $HTTP_CODE"
+elif echo "$ERRLINE" | grep -qi 'certificate\|ssl'; then
+  warn "curl не доверяет сертификату цели — локальная проблема CA на этом VPS:"
+  warn "  ${ERRLINE}"
+  warn "  лечение: apt-get install -y ca-certificates. Для REALITY некритично."
+elif [[ -n "$ERRLINE" ]]; then
+  warn "HTTP-проверка не прошла (локальная причина/сеть): ${ERRLINE}"
+  warn "  для REALITY некритично: TLS 1.3 + h2 подтверждены выше"
 else
-  fail "HTTP недоступен ($CODE)"
+  warn "HTTP недоступен (код $HTTP_CODE); TLS-требования REALITY выполнены — цель пригодна"
 fi
 
 # --- 4. Не РФ-хостинг --------------------------------------------------------

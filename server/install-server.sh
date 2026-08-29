@@ -297,6 +297,9 @@ echo "  XHTTP (основной):  ${PORT_XHTTP}/tcp   target=${TARGET}  path=${
 echo "  Vision (резерв):   ${PORT_VISION}/tcp"
 [[ $NO_SNI == 1 ]] && echo "  Режим noSNI: включён (клиенты: только Linux-профиль)"
 echo
+echo "  ${YELLOW}ВНИМАНИЕ: ключи и UUID перегенерированы — ВСЕ прежние vless://-ссылки${RESET}"
+echo "  ${YELLOW}и клиентские конфиги недействительны. Перегенерируйте: gen-link.sh (телефон/роутер),${RESET}"
+echo "  ${YELLOW}install-client.sh (Linux-клиент) с актуальным provision.json.${RESET}"
 echo "  Далее:"
 echo "   1) scp root@${SERVER_IP}:/etc/xray/provision.json  -> на клиент в client/"
 echo "   2) на клиенте: cd client && sudo ./install-client.sh"

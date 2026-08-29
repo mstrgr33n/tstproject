@@ -39,6 +39,45 @@ curl -s -o /dev/null -w '%{time_total}\n' https://ya.ru   # быстро — RU 
 
 и `test/LTE-CHECKLIST.md` — шаги 1–3 без изменений.
 
+## Если не подключается (EOF в логе sing-box)
+
+Симптом: `connection: open connection to ...: EOF` через ~200 мс после коннекта —
+TCP и TLS проходят, а REALITY-auth отвергается: сервер молча отдаёт соединение
+сайту-цели, тот закрывает «чужой» VLESS-запрос.
+
+Причина №1 — устаревшая ссылка: каждый полный запуск `install-server.sh`
+ротирует UUID/ключи. Перегенерируйте `gen-link.sh --profile podkop` и вставьте заново.
+
+Причина №2 — гейт версии клиента: Xray 26.x по умолчанию требует REALITY-клиентов
+не ниже 26.3.27 (`minClientVer`), а sing-box отчитывается другой версией — сервер его
+отвергает (семейство проблем [itdoginfo/podkop#412](https://github.com/itdoginfo/podkop/issues/412),
+[#420](https://github.com/itdoginfo/podkop/issues/420)). Лечится на сервере
+(актуальный шаблон проекта уже содержит фикс):
+
+```bash
+sudo jq '(.inbounds[] | select(.tag=="vision-in") | .streamSettings.realitySettings.minClientVer) = "0.0.0"' \
+  /usr/local/etc/xray/config.json > /tmp/c.json
+sudo /usr/local/bin/xray run -test -c /tmp/c.json && sudo sh -c 'cat /tmp/c.json > /usr/local/etc/xray/config.json'
+sudo systemctl restart xray
+```
+
+Диагностика (если не помогло) — включить info-лог и смотреть сервер во время попытки:
+
+```bash
+sudo sed -i 's/"loglevel": "warning"/"loglevel": "info"/' /usr/local/etc/xray/config.json
+sudo systemctl restart xray && sudo journalctl -u xray -f --no-pager
+```
+
+- `REALITY: processed invalid connection` → auth отвергается: ссылка устарела или
+  версионный гейт (выше);
+- `invalid user` → UUID не совпадает — свежая ссылка;
+- тишина при попытках → трафик не доходит (проверить с роутера:
+  `echo | openssl s_client -connect IP:8443 -servername <SNI> -tls1_3`).
+
+Если после фикса версий всё ещё EOF — протокольная несовместимость сборки sing-box
+с Xray 26.x: вариант — откат сервера на Xray 25.x (`install-release.sh ... install -v <версия>`)
+или [патч sing-box-extended для Podkop](https://github.com/moix89/podkop-xhttp-patch).
+
 ## Особенности и ограничения
 
 - **Мобильные сети**: Vision-транспорт — одна долгоживущая TCP-сессия; в LTE-сетях

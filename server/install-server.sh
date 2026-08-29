@@ -51,6 +51,10 @@ done
 command -v systemctl >/dev/null || die "нужен systemd"
 [[ "$(uname -m)" == "x86_64" ]] || die "поддерживается только x86_64 (найден $(uname -m))"
 
+# если репозиторий пришёл из git без исполняемых битов (заливался с Windows),
+# чиним на месте — иначе прямой вызов camouflage-check.sh падает с Permission denied
+chmod +x "$SCRIPT_DIR"/*.sh 2>/dev/null || true
+
 # ---------------------------- update-only режим ------------------------------
 if [[ $UPDATE_ONLY == 1 ]]; then
   step "Обновление xray-core"
@@ -74,9 +78,25 @@ if [[ -x "$XRAY_BIN" ]] && $XRAY_BIN version >/dev/null 2>&1; then
   VER_CUR=$($XRAY_BIN version | head -1 | awk '{print $2}')
   info "уже установлен: $VER_CUR — обновляю до последнего (старые версии детектируются DPI)"
 fi
-bash -c "$(curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install
-XRAY_VER=$($XRAY_BIN version | head -1 | awk '{print $2}')
-good "xray $XRAY_VER"
+# установщик XTLS иногда выходит с ненулевым кодом (например, при «No new version»
+# или сетевом сбое при повторной загрузке релиза) — не даём этому молча убить
+# установку: главное, чтобы после него существовал рабочий бинарник нужной версии
+XRAY_INSTALL_OK=0
+bash -c "$(curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install \
+  && XRAY_INSTALL_OK=1 || true
+XRAY_VER=""
+if [[ -x "$XRAY_BIN" ]]; then
+  XRAY_VER=$("$XRAY_BIN" version 2>/dev/null | head -1 | awk '{print $2}' || true)
+fi
+if [[ -z "$XRAY_VER" ]]; then
+  die "xray не установлен или не запускается ($XRAY_BIN). Запустите установку ещё раз;
+  если повторится — выполните вручную: bash -c \"\$(curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh)\" @ install"
+fi
+if [[ "$XRAY_INSTALL_OK" != 1 ]]; then
+  skip "установщик xray вернул ошибку, но найден рабочий бинарник $XRAY_VER — продолжаю с ним"
+else
+  good "xray $XRAY_VER"
+fi
 # REALITY-сервер отклоняет клиентов < 26.3.27; сам сервер тоже должен быть свежим
 if [[ "$(printf '%s\n' "26.3.27" "$XRAY_VER" | sort -V | head -1)" != "26.3.27" ]]; then
   skip "ВНИМАНИЕ: версия xray $XRAY_VER старше 26.3.27 (старые версии дают заметный DPI-фингерпринт)."
@@ -97,13 +117,13 @@ fi
 if [[ -z "$TARGET" ]]; then
   for c in "${CANDIDATES[@]}"; do
     info "проверяю $c ..."
-    if "$SCRIPT_DIR/camouflage-check.sh" "$c" >/dev/null 2>&1; then TARGET="$c"; break; fi
+    if bash "$SCRIPT_DIR/camouflage-check.sh" "$c" >/dev/null 2>&1; then TARGET="$c"; break; fi
   done
   [[ -n "$TARGET" ]] || die "ни один кандидат не прошёл проверку — укажите цель вручную: --target <host> (см. camouflage-check.sh --list)"
 fi
 NO_SNI_FLAG=""
 [[ $NO_SNI == 1 ]] && NO_SNI_FLAG="--nosni"
-"$SCRIPT_DIR/camouflage-check.sh" $NO_SNI_FLAG "$TARGET" || die "сайт-цель $TARGET не прошёл проверку — выберите другой (camouflage-check.sh --list)"
+bash "$SCRIPT_DIR/camouflage-check.sh" $NO_SNI_FLAG "$TARGET" || die "сайт-цель $TARGET не прошёл проверку — выберите другой (camouflage-check.sh --list)"
 TARGET="${TARGET#https://}"; TARGET="${TARGET%%/*}"; TARGET="${TARGET%%:*}"
 good "цель: $TARGET"
 

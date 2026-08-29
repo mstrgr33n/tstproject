@@ -60,6 +60,8 @@ jq --arg t "${TARGET}:443" --argjson names "$SERVER_NAMES_JSON" '
                 | .streamSettings.realitySettings.serverNames = $names)' \
   "$CONF_FILE" > "$CONF_FILE.tmp"
 mv "$CONF_FILE.tmp" "$CONF_FILE"
+# конфиг содержит приватный ключ REALITY: только root и группа сервиса xray
+if getent group xray >/dev/null; then chown root:xray "$CONF_FILE"; chmod 640 "$CONF_FILE"; else chmod 644 "$CONF_FILE"; fi
 
 jq --arg s "$TARGET" --argjson n "$NO_SNI" '.sni = $s | .no_sni = $n' "$PROVISION_FILE" > "$PROVISION_FILE.tmp"
 mv "$PROVISION_FILE.tmp" "$PROVISION_FILE"; chmod 600 "$PROVISION_FILE"

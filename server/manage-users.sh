@@ -32,6 +32,16 @@ apply_and_restart() {
 
 valid_email() { [[ "$1" =~ ^[a-zA-Z0-9_.-]{1,32}$ ]]; }
 
+secure_conf() {
+  # после mv файл получает права root:root 644 по umask — возвращаем сервисные:
+  # конфиг содержит приватный ключ REALITY, читать могут только root и группа xray
+  if getent group xray >/dev/null; then
+    chown root:xray "$CONF_FILE"; chmod 640 "$CONF_FILE"
+  else
+    chmod 644 "$CONF_FILE"
+  fi
+}
+
 case "${1:-}" in
   list)
     echo "Пользователи (email -> uuid):"
@@ -48,7 +58,7 @@ case "${1:-}" in
         elif .tag == "vision-in"
         then .settings.clients += [{id: $u, email: $e, flow: "xtls-rprx-vision"}]
         else . end)' "$CONF_FILE" > "$CONF_FILE.tmp"
-    mv "$CONF_FILE.tmp" "$CONF_FILE"
+    mv "$CONF_FILE.tmp" "$CONF_FILE"; secure_conf
     jq --arg e "$EMAIL" --arg u "$UUID" --arg sid "$(jq -r '.users[0].short_id' "$PROVISION_FILE")" \
       '.users += [{email: $e, uuid: $u, short_id: $sid}]' "$PROVISION_FILE" > "$PROVISION_FILE.tmp"
     mv "$PROVISION_FILE.tmp" "$PROVISION_FILE"; chmod 600 "$PROVISION_FILE"
@@ -62,7 +72,7 @@ case "${1:-}" in
     [[ "$EMAIL" != "main" ]] || die "пользователя main удалить нельзя (создан при установке)"
     jq --arg e "$EMAIL" '
       .inbounds |= map(.settings.clients |= map(select(.email != $e)))' "$CONF_FILE" > "$CONF_FILE.tmp"
-    mv "$CONF_FILE.tmp" "$CONF_FILE"
+    mv "$CONF_FILE.tmp" "$CONF_FILE"; secure_conf
     jq --arg e "$EMAIL" '.users |= map(select(.email != $e))' "$PROVISION_FILE" > "$PROVISION_FILE.tmp"
     mv "$PROVISION_FILE.tmp" "$PROVISION_FILE"; chmod 600 "$PROVISION_FILE"
     apply_and_restart

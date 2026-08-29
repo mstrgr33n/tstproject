@@ -155,26 +155,40 @@ else
   die "конфиг невалиден (см. вывод выше)"
 fi
 
-# ---------------------------- 6. systemd + харднинг --------------------------
-step "systemd"
+# ---------------------------- 6. systemd + выделенный пользователь -----------
+step "systemd: выделенный пользователь xray (вместо nobody) + харднинг"
+# штатный юнит xray работает от User=nobody — systemd >= 256 помечает это как
+# небезопасное; запускаем сервис от выделенного системного пользователя
+getent group xray >/dev/null || groupadd --system xray
+id xray >/dev/null 2>&1 || useradd --system --gid xray --no-create-home --shell /usr/sbin/nologin xray
 mkdir -p /etc/systemd/system/xray.service.d
 cat > /etc/systemd/system/xray.service.d/hardening.conf <<'EOF'
 [Service]
+User=xray
+Group=xray
 NoNewPrivileges=true
 ProtectHome=true
 PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/log/xray
 ProtectKernelTunables=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 Restart=always
 RestartSec=3
 EOF
+# конфиг содержит приватный ключ REALITY: читать могут только root и сервис
+chown -R root:xray "$XRAY_CONF_DIR"
+chmod 750 "$XRAY_CONF_DIR"
+chmod 640 "$CONF_FILE"
+chown xray:xray /var/log/xray
+chmod 750 /var/log/xray
 systemctl daemon-reload
 systemctl enable xray >/dev/null 2>&1
 systemctl restart xray
 sleep 1
 systemctl is-active xray >/dev/null || { journalctl -u xray -n 20 --no-pager; die "xray не стартовал"; }
-good "xray запущен"
+good "xray запущен (пользователь xray, ProtectSystem=strict)"
 
 # ---------------------------- 7. фаервол (ufw) -------------------------------
 step "ufw: открытие ssh, ${PORT_XHTTP}/tcp (XHTTP), ${PORT_VISION}/tcp (резерв Vision); входящие по умолчанию запрещены"
